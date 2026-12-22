@@ -676,7 +676,8 @@ you its result.
 | `131057` | a number mid throughput upgrade (the minute it takes) | yes, once the upgrade is done |
 | `131059` | listing templates with a `before`/`after` cursor that names no template (v24+). Meta documents the code but not its message; wamock's restates the changelog | no — retry without the cursor |
 | `132012` | a template parameter's value is not in the form its type needs | no |
-| `132018` | Meta's catch-all for invalid template parameters; wamock answers the specific `132000`/`132012`, and gives `132018` its wording when a scenario forces it | no |
+| `132018` | a body text parameter with a newline, a tab or more than 4 consecutive spaces, with Meta's own wording; otherwise wamock answers the specific `132000`/`132012`, and gives `132018` its documented wording when a scenario forces it | no |
+| `132005` | a template body over 1024 characters once its parameters are filled in (counted in code points) | no |
 | `131053` | media of a type that kind of message cannot carry (on the send), or a `link` that is not http(s) (on the **status**) | no |
 | `131009` | parameter value not valid: a media id nobody uploaded or past its 30 days, a reaction to a message it cannot react to, marking an unknown message as read, a BSUID from another portfolio | no |
 | `131062` | sending an authentication template to a BSUID | no — use the phone number |

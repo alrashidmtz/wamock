@@ -245,6 +245,17 @@ const CATALOG: Record<string, CatalogEntry> = {
     subcode: undefined,
     details: "There's an issue with the parameters in your template.",
   },
+  TEMPLATE_TEXT_TOO_LONG: {
+    code: 132005,
+    httpStatus: 400,
+    retriable: false,
+    message: '(#132005) Translated text too long',
+    type: 'OAuthException',
+    subcode: undefined,
+    // No catalogued details: Meta's name the component and its length, so
+    // every call site passes them. Without one, the details fall back to the message.
+    details: 'Translated text too long',
+  },
   TEMPLATE_PARAMETER_MISMATCH: {
     code: 132000,
     httpStatus: 400,

@@ -38,6 +38,8 @@ export const ERROR_CODES = {
    * scenario forcing 132018 gets Meta's wording.
    */
   TEMPLATE_VALIDATION: 132018,
+  /** A template body longer than 1024 characters once its parameters are filled in. */
+  TEMPLATE_TEXT_TOO_LONG: 132005,
   /** No template for that name + language pair. */
   TEMPLATE_NOT_FOUND: 132001,
   /** Some users in a block or unblock request could not be (un)blocked. */
@@ -242,6 +244,16 @@ const CATALOG: Record<number, CatalogEntry> = {
     type: 'OAuthException',
     httpStatus: 400,
     details: "There's an issue with the parameters in your template.",
+    errorData: true,
+    retriable: false,
+  },
+  [ERROR_CODES.TEMPLATE_TEXT_TOO_LONG]: {
+    // Graph's message as captured live (Cloud API v25.0, 2026-12-15 and
+    // 2026-12-22). Meta's details name the component and the length, so every
+    // call site passes them; none is catalogued.
+    message: 'Translated text too long',
+    type: 'OAuthException',
+    httpStatus: 400,
     errorData: true,
     retriable: false,
   },

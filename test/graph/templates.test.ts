@@ -744,3 +744,134 @@ describe('sending a template checks its parameters', () => {
     expect(() => send(e, [])).not.toThrow()
   })
 })
+
+/**
+ * What Meta checks in the text of a send, captured live (Cloud API v25.0, a
+ * production business number, 2026-12-15 and again 2026-12-22) with a
+ * template of 88 fixed body characters and one body parameter.
+ */
+describe('sending a template checks the text Meta checks', () => {
+  // 88 fixed characters around {{1}}, as in the template the answers were captured with.
+  const FIXED = 'Update {{1}} ' + 'x'.repeat(88 - 'Update  '.length)
+  const approved = (e: WamockEngine, text = FIXED) => {
+    e.createTemplate(e.state.defaultWabaId, templateBody({ components: [{ type: 'BODY', text }] }))
+    e.transitionTemplate(e.state.defaultWabaId, 'order_update', 'es_MX', 'APPROVED')
+  }
+  const send = (e: WamockEngine, ...texts: string[]) =>
+    e.sendMessage(e.state.defaultPhoneNumberId, {
+      messaging_product: 'whatsapp',
+      to: '5215555000001',
+      type: 'template',
+      template: {
+        name: 'order_update',
+        language: { code: 'es_MX' },
+        components: [{ type: 'body', parameters: texts.map((text) => ({ type: 'text', text })) }],
+      },
+    })
+
+  describe('a body parameter with a newline, a tab or five spaces is 132018', () => {
+    it.each([
+      ['a newline', 'line1\nline2'],
+      ['a tab', 'a\tb'],
+      ['five consecutive spaces', 'a     b'],
+    ])('refuses %s, with the sentence Meta answers', (_name, text) => {
+      const e = engine()
+      approved(e)
+      const err = catchGraphError(() => send(e, text))
+      expect(err.code).toBe(132018)
+      expect(err.httpStatus).toBe(400)
+      // Meta's message, as sent: a typographic apostrophe and no full stop.
+      expect(err.message).toBe('(#132018) There’s an issue with the parameters in your template')
+      expect(err.details).toBe('Param text cannot have new-line/tab characters or more than 4 consecutive spaces')
+    })
+
+    it('takes four consecutive spaces, the most Meta allows', () => {
+      const e = engine()
+      approved(e)
+      expect(() => send(e, 'a    b')).not.toThrow()
+    })
+  })
+
+  describe('a body over 1024 characters once its parameters are in is 132005', () => {
+    it('takes a body of exactly 1024', () => {
+      const e = engine()
+      approved(e)
+      expect(() => send(e, 'y'.repeat(1024 - 88))).not.toThrow()
+    })
+
+    it('refuses 1025, naming the length as Meta does', () => {
+      const e = engine()
+      approved(e)
+      const err = catchGraphError(() => send(e, 'y'.repeat(1025 - 88)))
+      expect(err.code).toBe(132005)
+      expect(err.httpStatus).toBe(400)
+      expect(err.message).toBe('(#132005) Translated text too long')
+      expect(err.details).toBe('body: Length of the parameters and the template text is 1025, which exceeds the allowed length of 1024')
+    })
+
+    it('counts code points: an emoji sequence counts every code point in it', () => {
+      // 👨‍👩‍👧 is 1 grapheme, 5 code points, 8 UTF-16 units. Meta reported this
+      // body as 1070 = 1066 + 5 - 1: code points, not graphemes.
+      const e = engine()
+      approved(e)
+      const family = '👨‍👩‍👧'
+      expect(catchGraphError(() => send(e, 'y'.repeat(1025 - 88 - 5) + family)).details).toContain('is 1025,')
+      expect(() => send(e, 'y'.repeat(1024 - 88 - 5) + family)).not.toThrow()
+    })
+
+    it('counts code points, not UTF-16 units: an emoji outside the BMP is one', () => {
+      const e = engine()
+      approved(e)
+      expect(() => send(e, '😀'.repeat(1024 - 88))).not.toThrow()
+    })
+
+    it('counts every placeholder it fills, a repeated one each time', () => {
+      const e = engine()
+      approved(e, '{{1}} and {{1}}')
+      // 2 × 510 + ' and ' (5) = 1025.
+      expect(catchGraphError(() => send(e, 'y'.repeat(510))).code).toBe(132005)
+      expect(() => send(e, 'y'.repeat(509))).not.toThrow()
+    })
+
+    it('fills a named template by name', () => {
+      const e = engine()
+      e.createTemplate(
+        e.state.defaultWabaId,
+        templateBody({ components: [{ type: 'BODY', text: 'Hi {{first_name}}' }], parameter_format: 'named' }),
+      )
+      e.transitionTemplate(e.state.defaultWabaId, 'order_update', 'es_MX', 'APPROVED')
+      const named = (text: string) =>
+        e.sendMessage(e.state.defaultPhoneNumberId, {
+          messaging_product: 'whatsapp',
+          to: '5215555000001',
+          type: 'template',
+          template: {
+            name: 'order_update',
+            language: { code: 'es_MX' },
+            components: [{ type: 'body', parameters: [{ type: 'text', parameter_name: 'first_name', text }] }],
+          },
+        })
+      expect(() => named('y'.repeat(1021))).not.toThrow()
+      expect(catchGraphError(() => named('y'.repeat(1022))).code).toBe(132005)
+    })
+
+    it('counts the fallback_value of a currency parameter, the text Meta shows', () => {
+      // An inference: only text parameters were measured against Meta.
+      const e = engine()
+      approved(e)
+      const currency = (fallback_value: string) =>
+        e.sendMessage(e.state.defaultPhoneNumberId, {
+          messaging_product: 'whatsapp',
+          to: '5215555000001',
+          type: 'template',
+          template: {
+            name: 'order_update',
+            language: { code: 'es_MX' },
+            components: [{ type: 'body', parameters: [{ type: 'currency', currency: { fallback_value, code: 'USD', amount_1000: 1 } }] }],
+          },
+        })
+      expect(() => currency('$'.repeat(1024 - 88))).not.toThrow()
+      expect(catchGraphError(() => currency('$'.repeat(1025 - 88))).code).toBe(132005)
+    })
+  })
+})

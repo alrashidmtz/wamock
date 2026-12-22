@@ -464,6 +464,7 @@ export class TemplateService {
       throw new GraphError(ERROR_CODES.INVALID_PARAMETER, { details: 'Param template[components] must be an array of objects' })
     }
     assertParameters(template, sent)
+    assertBodyText(template, sent)
     assertCouponCodes(sent)
     return toPricingCategory(template.category)
   }
@@ -526,6 +527,68 @@ function assertParameterFormat(templateName: string, kind: string, parameter: un
   if (!ok) {
     throw new GraphError(ERROR_CODES.TEMPLATE_PARAMETER_FORMAT, {
       details: `template name (${templateName}): a ${kind} parameter needs a type and its value (text, currency or date_time)`,
+    })
+  }
+}
+
+/** Meta's longest template body, counted once the parameters are filled in. */
+const BODY_TEXT_MAX = 1024
+
+/**
+ * The text of a body parameter may not hold a newline, a tab or more than four
+ * consecutive spaces. Exactly four are accepted.
+ */
+const FORBIDDEN_IN_BODY_PARAMETER = /[\n\t]| {5,}/
+
+/**
+ * What Meta checks in the text of a send, once the parameters match the
+ * placeholders. Both answers were captured live (Cloud API v25.0, a production
+ * business number, 2026-12-15 and again 2026-12-22); the wording is Meta's,
+ * verbatim, down to the typographic apostrophe of 132018, which differs from
+ * the catalogued documentation wording.
+ *
+ * - **132018** for a body text parameter with a newline, a tab or five spaces.
+ * - **132005** for a body over 1024 characters after the parameters are in.
+ *   Meta counts code points: its details reported a body ending in 👨‍👩‍👧 (one
+ *   grapheme, five code points) as five longer, and Hebrew with niqqud as one
+ *   per mark. A currency or date_time parameter counts its `fallback_value`,
+ *   the text Meta shows: an inference, as only text parameters were measured.
+ *
+ * Only the body is checked: a text header was not measured.
+ */
+function assertBodyText(template: Template, sent: unknown): void {
+  const defined = template.components.find(
+    (c): c is Record<string, unknown> => isRecord(c) && textOf(c['type']).toLowerCase() === 'body',
+  )
+  if (!defined || typeof defined['text'] !== 'string') return
+  const supplied = (Array.isArray(sent) ? (sent as Array<Record<string, unknown>>) : []).find(
+    (c) => textOf(c['type']).toLowerCase() === 'body',
+  )
+  const parameters = Array.isArray(supplied?.['parameters']) ? (supplied['parameters'] as Array<Record<string, unknown>>) : []
+
+  for (const parameter of parameters) {
+    if (parameter['type'] === 'text' && FORBIDDEN_IN_BODY_PARAMETER.test(textOf(parameter['text']))) {
+      throw new GraphError(ERROR_CODES.TEMPLATE_VALIDATION, {
+        message: 'There’s an issue with the parameters in your template',
+        details: 'Param text cannot have new-line/tab characters or more than 4 consecutive spaces',
+      })
+    }
+  }
+
+  const valueOf = (parameter: Record<string, unknown> | undefined): string => {
+    if (parameter === undefined) return ''
+    if (parameter['type'] === 'text') return textOf(parameter['text'])
+    const value = parameter[textOf(parameter['type'])]
+    return isRecord(value) ? textOf(value['fallback_value']) : ''
+  }
+  const byName = new Map(parameters.map((p) => [p['parameter_name'], p]))
+  const filled = defined['text'].replace(/\{\{([a-z0-9_]+)\}\}/g, (_match, key: string) =>
+    valueOf(template.parameterFormat === 'NAMED' ? byName.get(key) : parameters[Number(key) - 1]),
+  )
+  const length = [...filled].length
+  if (length > BODY_TEXT_MAX) {
+    throw new GraphError(ERROR_CODES.TEMPLATE_TEXT_TOO_LONG, {
+      details: `body: Length of the parameters and the template text is ${length}, which exceeds the allowed length of ${BODY_TEXT_MAX}`,
     })
   }
 }
