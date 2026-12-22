@@ -33,19 +33,43 @@ const LIST_BUTTON_MAX = 20
 const invalid = (details: string): GraphError =>
   new GraphError(ERROR_CODES.INVALID_PARAMETER, { details })
 
+/**
+ * Meta's answer for the caps it was seen enforcing: `131009`, with a fixed
+ * sentence per field rather than wamock's generic `100`. Captured live
+ * (Cloud API v25.0, a production business number, 2026-12-15 and again
+ * 2026-12-22, identical both days). The sentences are Meta's, verbatim —
+ * including the odd "Min length: 1" on a cap that only an over-long value
+ * breaks. Caps nobody has captured yet stay on `100`.
+ */
+const OBSERVED = {
+  buttonTitle: 'Button title length invalid. Min length: 1, Max length: 20',
+  buttonsCount: 'Invalid buttons count. Min allowed buttons: 1, Max allowed buttons: 3',
+  buttonBody: 'Body text length invalid. Min length: 1, Max length: 1024',
+  rowTitle: 'Row title is too long. Max length is 24',
+  rowDescription: 'Row description is too long. Max length is 72',
+} as const
 
-function assertLength(value: string, max: number, field: string): void {
+const valueInvalid = (details: string): GraphError =>
+  new GraphError(ERROR_CODES.PARAMETER_VALUE_INVALID, { details })
+
+/**
+ * Rejects a value over its cap: with Meta's own `131009` sentence when one
+ * was captured for this field, otherwise with wamock's `100`.
+ */
+function assertLength(value: string, max: number, field: string, observed?: string): void {
   if (value.length > max) {
-    throw invalid(`Param ${field} exceeds the ${max} character limit (got ${value.length})`)
+    throw observed !== undefined
+      ? valueInvalid(observed)
+      : invalid(`Param ${field} exceeds the ${max} character limit (got ${value.length})`)
   }
 }
 
-function bodyText(interactive: Record<string, unknown>, max: number): void {
+function bodyText(interactive: Record<string, unknown>, max: number, observed?: string): void {
   const body = interactive['body']
   if (!isRecord(body) || typeof body['text'] !== 'string' || body['text'] === '') {
     throw invalid('Param interactive[body][text] is required')
   }
-  assertLength(body['text'], max, 'interactive[body][text]')
+  assertLength(body['text'], max, 'interactive[body][text]', observed)
 }
 
 /** The optional footer and text header every interactive type shares. */
@@ -106,7 +130,7 @@ export function validateInteractive(interactive: unknown): void {
 }
 
 function validateButtons(interactive: Record<string, unknown>): void {
-  bodyText(interactive, BUTTON_BODY_MAX)
+  bodyText(interactive, BUTTON_BODY_MAX, OBSERVED.buttonBody)
   frame(interactive, true)
 
   const action = interactive['action']
@@ -114,11 +138,7 @@ function validateButtons(interactive: Record<string, unknown>): void {
   if (!Array.isArray(buttons) || buttons.length === 0) {
     throw invalid('Param interactive[action][buttons] must contain at least one button')
   }
-  if (buttons.length > MAX_BUTTONS) {
-    throw invalid(
-      `Param interactive[action][buttons] allows at most ${MAX_BUTTONS} buttons (got ${buttons.length})`,
-    )
-  }
+  if (buttons.length > MAX_BUTTONS) throw valueInvalid(OBSERVED.buttonsCount)
 
   const titles = new Set<string>()
   for (const [index, entry] of buttons.entries()) {
@@ -130,7 +150,12 @@ function validateButtons(interactive: Record<string, unknown>): void {
     if (typeof reply['title'] !== 'string' || reply['title'] === '') {
       throw invalid(`Param interactive[action][buttons][${index}][reply][title] is required`)
     }
-    assertLength(reply['title'], BUTTON_TITLE_MAX, `interactive[action][buttons][${index}][reply][title]`)
+    assertLength(
+      reply['title'],
+      BUTTON_TITLE_MAX,
+      `interactive[action][buttons][${index}][reply][title]`,
+      OBSERVED.buttonTitle,
+    )
     // Meta requires distinct labels: two identical buttons cannot be told apart.
     if (titles.has(reply['title'])) {
       throw invalid(`Param interactive[action][buttons][${index}][reply][title] must be unique`)
@@ -214,9 +239,9 @@ function validateList(interactive: Record<string, unknown>): void {
       if (typeof row['title'] !== 'string' || row['title'] === '') {
         throw invalid(`Param ${field}[title] is required`)
       }
-      assertLength(row['title'], ROW_TITLE_MAX, `${field}[title]`)
+      assertLength(row['title'], ROW_TITLE_MAX, `${field}[title]`, OBSERVED.rowTitle)
       if (typeof row['description'] === 'string') {
-        assertLength(row['description'], ROW_DESC_MAX, `${field}[description]`)
+        assertLength(row['description'], ROW_DESC_MAX, `${field}[description]`, OBSERVED.rowDescription)
       }
     }
   }
