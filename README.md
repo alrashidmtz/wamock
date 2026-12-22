@@ -678,13 +678,13 @@ you its result.
 | `132012` | a template parameter's value is not in the form its type needs | no |
 | `132018` | Meta's catch-all for invalid template parameters; wamock answers the specific `132000`/`132012`, and gives `132018` its wording when a scenario forces it | no |
 | `131053` | media of a type that kind of message cannot carry (on the send), or a `link` that is not http(s) (on the **status**) | no |
-| `131009` | parameter value not valid: a media id nobody uploaded or past its 30 days, a reaction to a message it cannot react to, marking an unknown message as read, a BSUID from another portfolio | no |
+| `131009` | parameter value not valid: a media id nobody uploaded or past its 30 days, a reaction to a message it cannot react to, marking an unknown message as read, a BSUID from another portfolio, and the interactive caps whose answer was captured from Meta (reply button title and count, reply buttons body, list row title and description), with Meta's details | no |
 | `131062` | sending an authentication template to a BSUID | no — use the phone number |
 | `133010` | sending from a number not registered on Cloud API: after Embedded Signup until your code calls `register`, after `deregister`, or a coexistence number that was disconnected or offboarded | no — register it, or the business reconnects |
 | `2593107` / `2593108` | `smb_app_data` called twice, or 24h or more after onboarding | no — offboard and onboard again |
 | `131048` | spam / quality rate limit, or the portfolio's messaging limit | yes, with backoff |
 | `130429` | throughput rate limit | yes |
-| `100` | invalid parameter (incl. interactive limits) | no |
+| `100` | invalid parameter (incl. the other interactive limits) | no |
 | `190` / `0` | token expired or invalid | no — re-auth |
 | `131000` | transient Meta-side failure | yes |
 
