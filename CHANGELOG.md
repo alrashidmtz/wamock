@@ -4,6 +4,23 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is
 [semver](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A template body parameter with a newline, a tab or five spaces is
+  refused with `132018`.** wamock checked a parameter's type, not its
+  content, so the send passed here and failed in production. Meta's
+  answer, captured live: `(#132018) There’s an issue with the parameters
+  in your template`, details `Param text cannot have new-line/tab
+  characters or more than 4 consecutive spaces`. Four spaces still pass,
+  as they do at Meta (#9).
+- **A template body over 1024 characters after its parameters is refused
+  with `132005`.** Meta answers `(#132005) Translated text too long`, with
+  details naming the length it counted; wamock now answers the same,
+  counting code points as Meta does. Only the body is checked: a text
+  header was not measured (#10).
+
 ## [0.7.1] — 2026-10-25
 
 From a review of 0.7.0 with Codex.
