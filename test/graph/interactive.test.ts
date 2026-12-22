@@ -39,6 +39,16 @@ const codeOf = (fn: () => unknown): number => {
   throw new Error('expected a GraphError, but nothing was thrown')
 }
 
+const failure = (fn: () => unknown): GraphError => {
+  try {
+    fn()
+  } catch (err) {
+    if (err instanceof GraphError) return err
+    throw err
+  }
+  throw new Error('expected a GraphError, but nothing was thrown')
+}
+
 const button = (id: string, title: string) => ({ type: 'reply', reply: { id, title } })
 
 // Titles must be unique (Meta's rule), so only the first button gets `title`
@@ -68,8 +78,8 @@ describe('reply buttons', () => {
     expect(() => send(engine(), buttons(3))).not.toThrow()
   })
 
-  it('rejects a fourth button with 100', () => {
-    expect(codeOf(() => send(engine(), buttons(4)))).toBe(100)
+  it('rejects a fourth button with 131009', () => {
+    expect(codeOf(() => send(engine(), buttons(4)))).toBe(131009)
   })
 
   it('rejects an empty button list', () => {
@@ -81,7 +91,7 @@ describe('reply buttons', () => {
   })
 
   it('rejects a 21-character button title', () => {
-    expect(codeOf(() => send(engine(), buttons(1, 'x'.repeat(21))))).toBe(100)
+    expect(codeOf(() => send(engine(), buttons(1, 'x'.repeat(21))))).toBe(131009)
   })
 
   it('rejects an empty reply id or title, not just a missing one', () => {
@@ -168,7 +178,7 @@ describe('lists', () => {
   })
 
   it('rejects a 25-character row title', () => {
-    expect(codeOf(() => send(engine(), listWith([1], 'x'.repeat(25))))).toBe(100)
+    expect(codeOf(() => send(engine(), listWith([1], 'x'.repeat(25))))).toBe(131009)
   })
 
   it('rejects a row description over 72 characters', () => {
@@ -184,7 +194,7 @@ describe('lists', () => {
           },
         }),
       ),
-    ).toBe(100)
+    ).toBe(131009)
   })
 
   it('rejects a section title over 24 characters', () => {
@@ -368,7 +378,6 @@ describe('every documented interactive limit', () => {
   const row = (id = 'r', title = 'Row') => ({ id, title })
 
   it.each([
-    ['button body over 1024', buttons({ body: { text: 'x'.repeat(1025) } })],
     ['list body over 4096', listMsg([{ rows: [row()] }], { body: { text: 'x'.repeat(4097) } })],
     ['footer over 60', buttons({ footer: { text: 'x'.repeat(61) } })],
     ['text header over 60', buttons({ header: { type: 'text', text: 'x'.repeat(61) } })],
@@ -450,6 +459,55 @@ describe('call-to-action URL buttons', () => {
     ['a URL that is not a string', { display_text: 'Open', url: ['https://example.com'] }],
   ])('rejects %s with 100', (_name, parameters) => {
     expect(codeOf(() => send(engine(), cta(parameters)))).toBe(100)
+  })
+})
+
+/**
+ * Meta's own answers, captured live (Cloud API v25.0, a production business
+ * number, 2026-12-15 and again 2026-12-22, identical both days): for these
+ * caps Meta answers `131009` with a fixed sentence per field, not `100`.
+ * The sentences are contract — integrations log and match on them. Caps that
+ * were not observed keep the generic `100` until someone captures Meta's
+ * answer for them.
+ */
+describe("Meta's 131009 answers for the observed caps", () => {
+  const list = (row: Record<string, unknown>) => ({
+    type: 'list',
+    body: { text: 'Pick' },
+    action: { button: 'Open', sections: [{ title: 'S', rows: [{ id: 'r', ...row }] }] },
+  })
+
+  it.each([
+    ['a 21-character button title', buttons(1, 'x'.repeat(21)), 'Button title length invalid. Min length: 1, Max length: 20'],
+    ['four reply buttons', buttons(4), 'Invalid buttons count. Min allowed buttons: 1, Max allowed buttons: 3'],
+    ['a 1025-character button body', { ...buttons(1), body: { text: 'x'.repeat(1025) } }, 'Body text length invalid. Min length: 1, Max length: 1024'],
+    ['a 25-character row title', list({ title: 'x'.repeat(25) }), 'Row title is too long. Max length is 24'],
+    ['an 80-character row description', list({ title: 'R', description: 'x'.repeat(80) }), 'Row description is too long. Max length is 72'],
+  ])('answers %s as Meta does', (_name, interactive, details) => {
+    const err = failure(() => send(engine(), interactive))
+    expect(err.code).toBe(131009)
+    expect(err.httpStatus).toBe(400)
+    expect(err.message).toBe('(#131009) Parameter value is not valid')
+    expect(err.details).toBe(details)
+  })
+
+  it.each([
+    ['button title', buttons(1, 'x'.repeat(20))],
+    ['buttons count', buttons(3)],
+    ['button body', { ...buttons(1), body: { text: 'x'.repeat(1024) } }],
+    ['row title', list({ title: 'x'.repeat(24) })],
+    ['row description', list({ title: 'R', description: 'x'.repeat(72) })],
+  ])('accepts the %s at exactly its cap', (_name, interactive) => {
+    expect(() => send(engine(), interactive)).not.toThrow()
+  })
+
+  it('keeps 100 for a CTA URL body over 1024: that cap was not observed', () => {
+    const cta = {
+      type: 'cta_url',
+      body: { text: 'x'.repeat(1025) },
+      action: { name: 'cta_url', parameters: { display_text: 'Open', url: 'https://example.com' } },
+    }
+    expect(codeOf(() => send(engine(), cta))).toBe(100)
   })
 })
 

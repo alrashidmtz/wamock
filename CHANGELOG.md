@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is
 [semver](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Five interactive caps answer `131009` with Meta's own sentence, not
+  `100`.** A reply button title over 20, a fourth reply button, a reply
+  buttons body over 1024, a list row title over 24 and a row description
+  over 72 were answered `(#100) Invalid parameter` with wamock's wording.
+  Meta answers `(#131009) Parameter value is not valid`, with a fixed
+  `error_data.details` per field (`Button title length invalid. Min length:
+  1, Max length: 20`, `Row title is too long. Max length is 24`…), captured
+  live twice on Cloud API v25.0. An integration that branches on the code or
+  logs the details now sees what production sends. Caps nobody has captured
+  yet keep `100` (#8).
+
 ## [0.7.1] — 2026-10-25
 
 From a review of 0.7.0 with Codex.
